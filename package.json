@@ -11,8 +11,10 @@
     "cap:add:android": "cap add android"
   },
   "dependencies": {
-    "@capacitor/android": "^6.2.4",
+    "@capacitor/android": "^6.2.0",
+    "@capacitor/app": "^6.0.3",
     "@capacitor/core": "^6.2.0",
+    "@capacitor/device": "^6.0.3",
     "@capacitor/filesystem": "^6.0.2",
     "@capacitor/local-notifications": "^6.1.0",
     "@capacitor/share": "^6.0.3",
