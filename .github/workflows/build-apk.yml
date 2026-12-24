@@ -45,14 +45,56 @@ jobs:
             sed -i 's|<application|<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <application|' "$MANIFEST"
           fi
 
-      - name: Build Debug APK (installable on Android)
+      - name: Check Release Signing Secrets
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASS" ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+            echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/rsp-release.jks"
+            echo "Release keystore decoded successfully."
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets not configured yet. Building temporary debug APK. Add ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD in GitHub Secrets for permanent signed Release APKs."
+          fi
+
+      - name: Build Permanently Signed Release APK
+        if: steps.signing.outputs.has_keystore == 'true'
+        env:
+          RSP_KEYSTORE_PATH: ${{ runner.temp }}/rsp-release.jks
+          RSP_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          RSP_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          RSP_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease
+
+      - name: Upload Signed Release APK
+        if: steps.signing.outputs.has_keystore == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Royal-Smoke-Point-Release-APK
+          path: android/app/build/outputs/apk/release/app-release.apk
+
+      - name: Build Debug APK (Fallback while secrets are not set)
+        if: steps.signing.outputs.has_keystore != 'true'
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug
 
-      - name: Upload APK Artifact
+      - name: Upload Debug APK Artifact
+        if: steps.signing.outputs.has_keystore != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: Royal-Smoke-Point-APK
+          name: Royal-Smoke-Point-DEBUG-TEMP-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Clean up temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/rsp-release.jks"
